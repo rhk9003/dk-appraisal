@@ -170,6 +170,7 @@
 
   function renderLogin(msg) {
     shell(`<div class="login-notice">很抱歉我沒有想到可能會有人有電腦使用障礙，但我也沒空做教學影片教你怎麼用手機跟電腦喔</div>
+    <div class="login-video"><iframe src="https://www.youtube-nocookie.com/embed/bFgn8Lf11HA" title="適用於全年齡層的貼心電腦教學" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
     <section class="card login">
       <h1>內勤考核系統</h1>
       <p class="muted">請輸入你的員工編號</p>

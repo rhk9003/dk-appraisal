@@ -84,7 +84,9 @@ label.radio input { width: auto; }
 /* login */
 .login { max-width: 400px; margin: 40px auto; }
 .login-notice { max-width: 560px; margin: 32px auto 0; padding: 18px 22px; background: var(--amber-soft); border: 2px solid var(--amber); border-radius: var(--radius); font-size: 26px; font-weight: 700; line-height: 1.55; color: var(--text); }
-.login-notice + .login { margin-top: 20px; }
+.login-video { max-width: 560px; margin: 16px auto 0; aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; background: #000; }
+.login-video iframe { display: block; width: 100%; height: 100%; border: 0; }
+.login-notice + .login, .login-video + .login { margin-top: 20px; }
 .login form { margin-top: 12px; }
 .login .btn { margin-top: 8px; padding: 11px; }
 
