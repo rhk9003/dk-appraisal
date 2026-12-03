@@ -169,7 +169,8 @@
   }
 
   function renderLogin(msg) {
-    shell(`<section class="card login">
+    shell(`<div class="login-notice">很抱歉我沒有想到可能會有人有電腦使用障礙，但我也沒空做教學影片教你怎麼用手機跟電腦喔</div>
+    <section class="card login">
       <h1>內勤考核系統</h1>
       <p class="muted">請輸入你的員工編號</p>
       <form id="loginForm">
