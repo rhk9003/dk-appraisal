@@ -60,6 +60,7 @@ textarea { resize: vertical; line-height: 1.5; }
 input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
 input:disabled, textarea:disabled { background: #f6f7f9; color: var(--text); }
 input:invalid { border-color: var(--red); background: var(--red-soft); }
+[hidden] { display: none !important; }
 label { display: block; font-size: 14px; font-weight: 600; margin: 12px 0 0; }
 label > input, label > textarea, label > select { margin-top: 6px; font-weight: 400; }
 label.inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }

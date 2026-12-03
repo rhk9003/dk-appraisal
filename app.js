@@ -46,7 +46,9 @@
     try { j = await res.json(); } catch (e) { throw new Error('伺服器回應格式錯誤（' + res.status + '）'); }
     if (!j.ok) {
       if (j.code === 'AUTH') clearSession();
-      throw new Error(j.error || '發生錯誤');
+      const err = new Error(j.error || '發生錯誤');
+      err.code = j.code;
+      throw err;
     }
     return j;
   }
@@ -169,14 +171,14 @@
   function renderLogin(msg) {
     shell(`<section class="card login">
       <h1>內勤考核系統</h1>
-      <p class="muted">請輸入員工編號與管理部發給你的登入碼</p>
+      <p class="muted">請輸入你的員工編號</p>
       <form id="loginForm">
         <label>員工編號<input name="empId" autocomplete="username" required autocapitalize="characters" placeholder="例如 A123"></label>
-        <label>登入碼<input name="code" type="password" autocomplete="current-password" required></label>
+        <label id="codeRow" hidden>登入碼<input name="code" type="password" autocomplete="current-password"></label>
         <p class="error" id="loginErr">${esc(msg || '')}</p>
         <button class="btn primary block" type="submit">登入</button>
       </form>
-      <p class="hint">忘記登入碼請洽管理部人資單位。登入碼請勿告訴他人。</p>
+      <p class="hint">無法登入請洽管理部人資單位。</p>
     </section>`);
     const form = document.getElementById('loginForm');
     form.elements.namedItem('empId').focus();
@@ -195,6 +197,14 @@
         document.getElementById('loginErr').textContent = err.message;
         btn.disabled = false;
         btn.textContent = '登入';
+        const codeRow = document.getElementById('codeRow');
+        if (err.code === 'NEED_CODE' || !codeRow.hidden) {
+          // 管理員在「設定」打勾「需要登入碼」時才會顯示登入碼欄位
+          codeRow.hidden = false;
+          form.closest('.card').querySelector('.muted').textContent = '請輸入員工編號與管理部發給你的登入碼';
+          form.closest('.card').querySelector('.hint').textContent = '忘記登入碼請洽管理部人資單位。登入碼請勿告訴他人。';
+          form.elements.namedItem('code').focus();
+        }
       }
     };
   }

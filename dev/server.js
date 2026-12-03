@@ -26,6 +26,16 @@ http.createServer((req, res) => {
     });
     return;
   }
+  if (url.pathname === '/__config') {
+    // e.g. /__config?key=需要登入碼&value=true
+    const row = gas.ss.getSheetByName('設定')._data.find(x => x[0] === url.searchParams.get('key'));
+    if (row && url.searchParams.has('value')) {
+      const v = url.searchParams.get('value');
+      row[1] = v === 'true' ? true : v === 'false' ? false : v;
+    }
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    return res.end(JSON.stringify(row || null));
+  }
   if (url.pathname === '/__sheet') {
     const name = url.searchParams.get('name') || '評分';
     const sh = gas.ss.getSheetByName(name);

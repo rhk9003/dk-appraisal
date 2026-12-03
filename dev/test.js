@@ -15,7 +15,29 @@ function login(id, code) {
   return r;
 }
 
-// ── login ──
+// ── login: default is employee ID only ──
+const cfgSheet = gas.ss.getSheetByName('設定');
+const needRow = cfgSheet._data.findIndex(x => x[0] === '需要登入碼');
+ok(needRow > 0 && cfgSheet._data[needRow][1] === false, 'needCode setting exists and is off');
+ok(call({ action: 'login', id: 't02' }).ok, 'ID-only login works without code');
+ok(call({ action: 'login', id: 'T02', code: 'whatever' }).ok, 'ID-only login ignores code');
+expectError(call({ action: 'login', id: 'NOPE' }), '查無此員工編號');
+expectError(call({ action: 'login', id: '' }), '請輸入員工編號');
+// old 設定 sheet without the new key: re-running setup adds it, keeps existing values
+cfgSheet._data.splice(needRow, 1);
+const openRow = cfgSheet._data.findIndex(x => x[0] === '開放自評');
+cfgSheet._data[openRow][1] = false;
+ok(call({ action: 'login', id: 'T02' }).ok, 'missing key means ID-only');
+gas.ctx.setupSheets();
+ok(cfgSheet._data.some(x => x[0] === '需要登入碼' && x[1] === false), 'setup re-adds missing key');
+ok(cfgSheet._data[openRow][1] === false, 'setup keeps existing values');
+cfgSheet._data[openRow][1] = true;
+ok(gas.ss.getSheetByName('人員')._data.length === 9, 'setup re-run keeps people');
+
+// ── login: with 需要登入碼 checked ──
+cfgSheet._data.find(x => x[0] === '需要登入碼')[1] = true;
+const nc = call({ action: 'login', id: 'T01' });
+ok(!nc.ok && nc.code === 'NEED_CODE', 'code required -> NEED_CODE');
 expectError(call({ action: 'login', id: 'T01', code: 'wrong' }), '錯誤');
 const t01 = login('t01', 'aaaa-1111');                       // case/dash tolerant
 ok(t01.data.me.name === '王小明', 'me name');

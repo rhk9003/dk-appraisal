@@ -64,6 +64,7 @@ var CONFIG_DEFAULTS = [
   ['開放初評', true, '一般同仁由直屬主管評分'],
   ['開放互評', true, '經理職由各部門主管互評'],
   ['開放複評', true, '總經理複評'],
+  ['需要登入碼', false, '不打勾：只輸入員工編號就能登入。打勾：還要輸入「人員」表的登入碼'],
   ['自評期間', '12/01 – 12/07', '顯示用'],
   ['互評期間', '12/08 – 12/14', '顯示用'],
   ['初評期間', '12/15 – 12/21', '顯示用'],
@@ -103,16 +104,18 @@ function doPost(e) {
 var API = {
   login: function (req) {
     var id = normId_(req.id), code = normCode_(req.code);
-    if (!id || !code) fail_('請輸入員工編號與登入碼');
+    if (!id) fail_('請輸入員工編號');
     var cache = CacheService.getScriptCache();
     var failKey = 'fail:' + id;
     var fails = Number(cache.get(failKey) || 0);
     if (fails >= 5) fail_('錯誤次數過多，請 15 分鐘後再試');
     var db = loadDb_();
+    var needCode = truthy_(db.config['需要登入碼']);
+    if (needCode && !code) fail_('請輸入登入碼', 'NEED_CODE');
     var me = db.byId[id];
-    if (!me || !me.code || normCode_(me.code) !== code) {
+    if (!me || (needCode && (!me.code || normCode_(me.code) !== code))) {
       cache.put(failKey, String(fails + 1), 900);
-      fail_('員工編號或登入碼錯誤');
+      fail_(needCode ? '員工編號或登入碼錯誤' : '查無此員工編號，請確認後再試');
     }
     cache.remove(failKey);
     var token = Utilities.getUuid();
@@ -243,6 +246,7 @@ function onOpen() {
 
 function setupSheets() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var addedKeys = [];
   var cfg = ss.getSheetByName(SHEETS.config);
   if (!cfg) {
     cfg = ss.insertSheet(SHEETS.config);
@@ -250,10 +254,15 @@ function setupSheets() {
     cfg.getRange(1, 1, 1, 3).setFontWeight('bold');
     cfg.setFrozenRows(1);
     for (var i = 1; i < CONFIG_DEFAULTS.length; i++) {
-      if (CONFIG_DEFAULTS[i][1] === true) cfg.getRange(i + 1, 2).insertCheckboxes().check();
+      if (typeof CONFIG_DEFAULTS[i][1] === 'boolean') {
+        var box = cfg.getRange(i + 1, 2).insertCheckboxes();
+        if (CONFIG_DEFAULTS[i][1]) box.check();
+      }
     }
     cfg.setColumnWidth(1, 140);
     cfg.setColumnWidth(2, 320);
+  } else {
+    addedKeys = addMissingConfig_(cfg);
   }
   var people = ensureSheet_(ss, SHEETS.people, PEOPLE_HEADERS);
   var col = function (h) { return PEOPLE_HEADERS.indexOf(h) + 1; };
@@ -284,9 +293,29 @@ function setupSheets() {
   if (seeded) {
     var n = generateCodes_();
     toast_('已建立工作表並匯入 ' + seeded + ' 人名單，產生 ' + n + ' 組登入碼。請檢查「人員」的初評人、互評人。');
+  } else if (people.getLastRow() > 1) {
+    toast_('工作表檢查完成' + (addedKeys.length ? '，已在「設定」補上：' + addedKeys.join('、') : '，不需要變更') + '。');
   } else {
     toast_('工作表已建立。請在「人員」貼上名單，再執行「產生登入碼」。');
   }
+}
+
+// 舊的「設定」表補上新版程式才有的項目（不動已有的值）
+function addMissingConfig_(cfg) {
+  var have = {};
+  cfg.getDataRange().getValues().forEach(function (r) { have[str_(r[0])] = true; });
+  var added = [];
+  CONFIG_DEFAULTS.slice(1).forEach(function (d) {
+    if (have[d[0]]) return;
+    var r = cfg.getLastRow() + 1;
+    cfg.getRange(r, 1, 1, 3).setValues([d]);
+    if (typeof d[1] === 'boolean') {
+      var box = cfg.getRange(r, 2).insertCheckboxes();
+      if (d[1]) box.check();
+    }
+    added.push(d[0]);
+  });
+  return added;
 }
 
 function generateCodes() {
