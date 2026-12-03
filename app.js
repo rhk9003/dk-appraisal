@@ -183,7 +183,7 @@
       <p class="hint">無法登入請洽管理部人資單位。</p>
     </section>`);
     const form = document.getElementById('loginForm');
-    form.elements.namedItem('empId').focus();
+    form.elements.namedItem('empId').focus({ preventScroll: true }); // 不要捲走上方的公告和影片
     form.onsubmit = async e => {
       e.preventDefault();
       const btn = form.querySelector('button');
