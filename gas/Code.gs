@@ -257,19 +257,44 @@ function setupSheets() {
   }
   var people = ensureSheet_(ss, SHEETS.people, PEOPLE_HEADERS);
   var col = function (h) { return PEOPLE_HEADERS.indexOf(h) + 1; };
-  people.getRange(2, col('表單'), 500, 1).setDataValidation(
-    SpreadsheetApp.newDataValidation().requireValueInList(['一般', '主管', '不受評'], true).build());
-  people.getRange(2, col('管理員'), 500, 1).insertCheckboxes();
-  people.getRange(2, col('到職日'), 500, 1).setNumberFormat('yyyy-mm-dd');
+  var seeded = 0;
+  if (people.getLastRow() <= 1) {
+    // 只在「人員」還是空的時候設定格式，避免重跑時把已勾選的管理員清掉（insertCheckboxes 會把值設成 false）
+    people.getRange(2, col('表單'), 500, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(['一般', '主管', '不受評'], true).build());
+    people.getRange(2, col('管理員'), 500, 1).insertCheckboxes();
+    people.getRange(2, col('到職日'), 500, 1).setNumberFormat('yyyy-mm-dd');
+    // 部署時可另外放一個 Roster.gs（不進 GitHub）定義 ROSTER，第一次初始化會自動匯入名單
+    if (typeof ROSTER !== 'undefined' && ROSTER.length) {
+      var rows = ROSTER.map(function (r) {
+        return PEOPLE_HEADERS.map(function (h) {
+          if (h === '管理員') return truthy_(r[h]);
+          return r[h] === undefined ? '' : safe_(r[h]);
+        });
+      });
+      people.getRange(2, 1, rows.length, PEOPLE_HEADERS.length).setValues(rows);
+      seeded = rows.length;
+    }
+  }
   ensureSheet_(ss, SHEETS.records, RECORD_HEADERS);
   ensureSheet_(ss, SHEETS.summary, SUMMARY_HEADERS);
   ensureSheet_(ss, SHEETS.log, LOG_HEADERS);
   var sheet1 = ss.getSheetByName('工作表1') || ss.getSheetByName('Sheet1');
   if (sheet1 && sheet1.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(sheet1);
-  toast_('工作表已建立。請在「人員」貼上名單，再執行「產生登入碼」。');
+  if (seeded) {
+    var n = generateCodes_();
+    toast_('已建立工作表並匯入 ' + seeded + ' 人名單，產生 ' + n + ' 組登入碼。請檢查「人員」的初評人、互評人。');
+  } else {
+    toast_('工作表已建立。請在「人員」貼上名單，再執行「產生登入碼」。');
+  }
 }
 
 function generateCodes() {
+  var n = generateCodes_();
+  toast_('已產生 ' + n + ' 組登入碼。請私下分別交給每位同仁。');
+}
+
+function generateCodes_() {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.people);
   if (!sh) fail_('請先執行「初始化工作表」');
   var t = table_(sh);
@@ -281,7 +306,7 @@ function generateCodes() {
       n++;
     }
   });
-  toast_('已產生 ' + n + ' 組登入碼。請私下分別交給每位同仁。');
+  return n;
 }
 
 function updateSummarySheet() {
