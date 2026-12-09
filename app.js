@@ -745,7 +745,7 @@
     p2 += fx(L.boxes.middle, comments(middle), 'f-para f-box', boxInset);
     p2 += fx(L.boxes.final, comments([fin]), 'f-para f-box', boxInset);
     const sy = L.signY;
-    p2 += fx([L.sign.final[0], sy[0], L.sign.final[1], sy[1]], sig(fin.rec, fin.who), 'f-sig', [1, 1, 1, 1]);
+    // 複評簽核欄留空，由總經理親簽（初評、互評、受評人欄仍印出姓名與送出日期）
     middle.forEach((m, i) => { p2 += fx([L.sign.middle[i][0], sy[0], L.sign.middle[i][1], sy[1]], sig(m.rec, m.who), ev.form === 'staff' ? 'f-sig' : 'f-sig f-sm', [1, 0.5, 1, 0.5]); });
     if (self && self.status === 'submitted') {
       p2 += fx([L.sign.evaluatee[0], sy[0], L.sign.evaluatee[1], sy[1]], `<b>${esc(ev.name)}</b><small>${esc(String(self.submittedAt).slice(0, 10))}<br>線上送出</small>`, 'f-sig', [1, 1, 1, 1]);
