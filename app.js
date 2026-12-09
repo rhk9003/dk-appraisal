@@ -661,11 +661,13 @@
   };
   const TENURE_Y = [36.6, 42.1];   // 擔任現職日勾選框兩列的上緣；框約 3.7mm 見方
 
-  // 一個填寫欄位：r 是 [左, 上, 右, 下]，inset 是內縮，cls 控制字型與對齊；文字太長會自動縮小（見 fitSheets）
-  function fx(r, html, cls, inset) {
+  // 一個填寫欄位：r 是 [左, 上, 右, 下]，inset 是內縮，cls 控制字型與對齊。
+  // spill = { label, text }：這欄放不下時，把全文印在附頁（見 fitSheets）
+  function fx(r, html, cls, inset, spill) {
     if (!r || html === '' || html === null || html === undefined) return '';
     const [l, t, rr, b] = inset ? [r[0] + inset[3], r[1] + inset[0], r[2] - inset[1], r[3] - inset[2]] : r;
-    return `<div class="fx ${cls || ''}" style="left:${l}mm;top:${t}mm;width:${(rr - l).toFixed(2)}mm;height:${(b - t).toFixed(2)}mm"><div class="fx-in">${html}</div></div>`;
+    const sp = spill && spill.text ? ` data-spill="${esc(spill.label)}" data-full="${esc(spill.text)}"` : '';
+    return `<div class="fx ${cls || ''}"${sp} style="left:${l}mm;top:${t}mm;width:${(rr - l).toFixed(2)}mm;height:${(b - t).toFixed(2)}mm"><div class="fx-in">${html}</div></div>`;
   }
 
   function seniorityParts(from, to) {
@@ -685,8 +687,30 @@
     return { y: Math.floor(months / 12), m: months % 12, d: Math.round((e - add(s, months)) / 86400000) };
   }
 
-  // 一份評核 → 兩張 A4（正反面）
-  function sheetsFor(f) {
+  /* 印出內容：取消勾選的欄位整個不印（分數、文字、評語都不印），基本資料一定會印 */
+  const OPT_KEY = 'dk_print_opts';
+  const PRINT_OPTS = [['self', '自評'], ['mid', '初評／互評'], ['fin', '複評'], ['sig', '簽核欄姓名']];
+  const printOpts = (() => {
+    const o = { self: true, mid: true, fin: true, sig: true };
+    try { Object.assign(o, JSON.parse(sessionStorage.getItem(OPT_KEY) || '{}')); } catch (e) { /* 用預設值 */ }
+    return o;
+  })();
+  const printOptsHtml = () => `<div class="print-opts"><b>印出內容</b>
+    ${PRINT_OPTS.map(([k, label]) => `<label class="radio"><input type="checkbox" data-opt="${k}"${printOpts[k] ? ' checked' : ''}> ${label}</label>`).join('')}
+    <span class="muted">沒勾的欄位不會印出（姓名、部門、職稱等基本資料一定會印）。紙本會印出勾選欄位的分數與評語，請留意取件，避免被其他人看到。</span></div>`;
+  function bindPrintOpts(onChange) {
+    app.querySelectorAll('[data-opt]').forEach(cb => {
+      cb.onchange = () => {
+        printOpts[cb.dataset.opt] = cb.checked;
+        sessionStorage.setItem(OPT_KEY, JSON.stringify(printOpts));
+        onChange();
+      };
+    });
+  }
+
+  // 一份評核 → 兩張 A4（正反面）；有放不下的文字時 fitSheets 會再補附頁
+  function sheetsFor(f, opts) {
+    opts = opts || printOpts;
     const d = state.data, ev = f.evaluatee, def = d.forms[ev.form], L = SHEET[ev.form];
     const all = f.context.concat(f.mine ? [f.mine] : []);
     const find = (k, id) => all.find(r => r.kind === k && (!id || r.evaluatorId === id));
@@ -695,21 +719,22 @@
       ? [{ who: ev.initial, rec: ev.initial && ev.initial.id ? find('initial', ev.initial.id) : null }]
       : L.cols.middle.map((_, i) => ({ who: ev.peers[i], rec: ev.peers[i] ? find('peer', ev.peers[i].id) : null }));
     const fin = { who: ev.final, rec: find('final', ev.final && ev.final.id) };
-    const cols = [{ x: L.cols.self, rec: self, cls: 'f-num' }]
-      .concat(middle.map((m, i) => ({ x: L.cols.middle[i], rec: m.rec, cls: ev.form === 'staff' ? 'f-num' : 'f-num f-sm' })))
-      .concat([{ x: L.cols.final, rec: fin.rec, cls: 'f-num' }]);
+    const cols = [];
+    if (opts.self) cols.push({ x: L.cols.self, rec: self, cls: 'f-num' });
+    if (opts.mid) middle.forEach((m, i) => cols.push({ x: L.cols.middle[i], rec: m.rec, cls: ev.form === 'staff' ? 'f-num' : 'f-num f-sm' }));
+    if (opts.fin) cols.push({ x: L.cols.final, rec: fin.rec, cls: 'f-num' });
 
     const hireDate = ev.hireDate || (self && self.hireDate) || '';
     const sen = seniorityParts(hireDate, d.config.tenureBase || today());
     const tenure = self ? self.tenure : '';
     const ti = d.tenureOptions.indexOf(tenure);   // 一年以上、半年至一年、三個月至半年、未滿三個月 → 左上、左下、右上、右下
-    const sig = (rec, who) => {
-      if (rec && rec.status === 'submitted') return `<b>${esc(rec.evaluatorName)}</b><small>${esc(String(rec.submittedAt).slice(0, 10))}<br>線上送出</small>`;
-      return '';
-    };
+    const sig = rec => (rec && rec.status === 'submitted'
+      ? `<b>${esc(rec.evaluatorName)}</b><small>${esc(String(rec.submittedAt).slice(0, 10))}<br>線上送出</small>` : '');
     const text = s => esc(s || '');
-    const comments = list => list.filter(m => m.rec && m.rec.comment)
-      .map(m => (list.length > 1 ? `【${esc(m.rec.evaluatorName)}】` : '') + esc(m.rec.comment)).join('\n\n');
+    const commentList = list => list.filter(m => m.rec && m.rec.comment)
+      .map(m => ({ who: list.length > 1 ? m.rec.evaluatorName : '', text: m.rec.comment }));
+    const commentsHtml = list => commentList(list).map(c => (c.who ? `【${esc(c.who)}】` : '') + esc(c.text)).join('\n\n');
+    const commentsPlain = list => commentList(list).map(c => (c.who ? `【${c.who}】` : '') + c.text).join('\n\n');
     const draftNote = rec => (rec && rec.status === 'draft' ? '<small class="draft">草稿</small>' : '');
 
     let p1 = `<img class="pform-bg" src="${L.img[0]}" alt="">`;
@@ -732,42 +757,113 @@
     def.items.forEach((it, i) => {
       const y0 = L.rows[i], y1 = L.rows[i + 1];
       cols.forEach(c => { if (c.rec) p1 += fx([c.x[0], y0, c.x[1], y1], fmt(c.rec.scores[it.key]), c.cls, [1, 0.5, 1, 0.5]); });
-      if (self) p1 += fx([L.ex[0], y0, L.ex[1], y1], text(self.examples[it.key]), 'f-para', [1, 1.2, 1, 1.2]);
+      if (self && opts.self) {
+        p1 += fx([L.ex[0], y0, L.ex[1], y1], text(self.examples[it.key]), 'f-para', [1, 1.2, 1, 1.2],
+          { label: `【${it.name}】實例說明（自評）`, text: self.examples[it.key] });
+      }
     });
     cols.forEach(c => { if (c.rec) p1 += fx([c.x[0], L.total[0], c.x[1], L.total[1]], fmt(c.rec.total) + draftNote(c.rec), c.cls, [0.5, 0.5, 0.5, 0.5]); });
 
     let p2 = `<img class="pform-bg" src="${L.img[1]}" alt="">`;
     const boxInset = [7.5, 2.5, 2, 2.5];
-    if (self) {
-      p2 += fx(L.boxes.self, def.planFields.map(([k, label]) => `<b>${esc(label)}</b>\n${text(self[k])}`).join('\n\n'), 'f-para f-box', boxInset);
-      p2 += fx(L.boxes.suggestion, text(self.suggestion), 'f-para f-box', boxInset);
+    if (self && opts.self) {
+      const planLabel = '自評：未來半年的 ' + def.planFields.map(x => x[1]).join(' ');
+      p2 += fx(L.boxes.self, def.planFields.map(([k, label]) => `<b>${esc(label)}</b>\n${text(self[k])}`).join('\n\n'), 'f-para f-box', boxInset,
+        { label: planLabel, text: def.planFields.map(([k, label]) => `${label}\n${self[k] || ''}`).join('\n\n') });
+      p2 += fx(L.boxes.suggestion, text(self.suggestion), 'f-para f-box', boxInset, { label: '對公司的建議', text: self.suggestion });
     }
-    p2 += fx(L.boxes.middle, comments(middle), 'f-para f-box', boxInset);
-    p2 += fx(L.boxes.final, comments([fin]), 'f-para f-box', boxInset);
+    if (opts.mid) {
+      p2 += fx(L.boxes.middle, commentsHtml(middle), 'f-para f-box', boxInset,
+        { label: ev.form === 'staff' ? '初評評語' : '互評建議', text: commentsPlain(middle) });
+    }
+    if (opts.fin) p2 += fx(L.boxes.final, commentsHtml([fin]), 'f-para f-box', boxInset, { label: '複評評語', text: commentsPlain([fin]) });
     const sy = L.signY;
-    // 複評簽核欄留空，由總經理親簽（初評、互評、受評人欄仍印出姓名與送出日期）
-    middle.forEach((m, i) => { p2 += fx([L.sign.middle[i][0], sy[0], L.sign.middle[i][1], sy[1]], sig(m.rec, m.who), ev.form === 'staff' ? 'f-sig' : 'f-sig f-sm', [1, 0.5, 1, 0.5]); });
-    if (self && self.status === 'submitted') {
-      p2 += fx([L.sign.evaluatee[0], sy[0], L.sign.evaluatee[1], sy[1]], `<b>${esc(ev.name)}</b><small>${esc(String(self.submittedAt).slice(0, 10))}<br>線上送出</small>`, 'f-sig', [1, 1, 1, 1]);
+    // 複評簽核欄留空，由總經理親簽（初評、互評、受評人欄印出姓名與送出日期；可用「簽核欄姓名」取消）
+    if (opts.sig) {
+      middle.forEach((m, i) => { p2 += fx([L.sign.middle[i][0], sy[0], L.sign.middle[i][1], sy[1]], sig(m.rec), ev.form === 'staff' ? 'f-sig' : 'f-sig f-sm', [1, 0.5, 1, 0.5]); });
+      if (self && self.status === 'submitted') {
+        p2 += fx([L.sign.evaluatee[0], sy[0], L.sign.evaluatee[1], sy[1]], `<b>${esc(ev.name)}</b><small>${esc(String(self.submittedAt).slice(0, 10))}<br>線上送出</small>`, 'f-sig', [1, 1, 1, 1]);
+      }
     }
-    return `<section class="form-set" data-dept="${esc(ev.dept)}">
+    return `<section class="form-set" data-dept="${esc(ev.dept)}" data-name="${esc(ev.name)}" data-ftitle="${esc(def.title)}">
       <div class="pform-wrap"><div class="pform-page">${p1}</div></div><div class="pform-wrap"><div class="pform-page">${p2}</div></div></section>`;
   }
 
-  // 文字放不下就逐步縮小字級，直到塞進格子（最小字級寫在 CSS 的 --min，單位 pt）
+  /* 放不下的文字：先縮小字級 → 再縮小行距 → 還是放不下就截斷並印「（續，見附頁）」，全文放在附頁，內容不會被裁掉 */
+  const SPILL_SUFFIX = '…（續，見附頁）';
+
   function fitSheets(root) {
-    root.querySelectorAll('.form-set:not([hidden]) .fx').forEach(el => {
-      const inner = el.firstElementChild;
-      if (!inner || !inner.textContent.trim()) return;
-      const cs = getComputedStyle(el);
-      let size = parseFloat(cs.fontSize);
-      const min = (parseFloat(cs.getPropertyValue('--min')) || 7) * 96 / 72;
-      while ((inner.offsetHeight > el.clientHeight + 0.5 || inner.scrollWidth > el.clientWidth + 0.5) && size > min) {
-        size -= 0.5;
-        el.style.fontSize = size + 'px';
-      }
-      if (inner.offsetHeight > el.clientHeight + 0.5) el.classList.add('overflow');
+    root.querySelectorAll('.form-set:not([hidden]):not([data-fit])').forEach(set => {
+      set.dataset.fit = '1';
+      const spills = [];
+      set.querySelectorAll('.fx').forEach(el => {
+        const inner = el.firstElementChild;
+        if (!inner || !inner.textContent.trim()) return;
+        const over = () => inner.offsetHeight > el.clientHeight + 0.5 || inner.scrollWidth > el.clientWidth + 0.5;
+        const cs = getComputedStyle(el);
+        let size = parseFloat(cs.fontSize);
+        const min = (parseFloat(cs.getPropertyValue('--min')) || 7) * 96 / 72;   // CSS 的 --min，單位 pt
+        while (over() && size > min) { size -= 0.5; el.style.fontSize = size + 'px'; }
+        if (!over()) return;
+        if (el.dataset.full === undefined) { el.classList.add('overflow'); return; }
+        el.style.lineHeight = '1.15';
+        if (!over()) return;
+        const full = el.dataset.full;
+        let lo = 0, hi = full.length;
+        while (lo < hi) {
+          const mid = (lo + hi + 1) >> 1;
+          inner.textContent = full.slice(0, mid).trimEnd() + SPILL_SUFFIX;
+          if (over()) hi = mid - 1; else lo = mid;
+        }
+        inner.textContent = full.slice(0, lo).trimEnd() + SPILL_SUFFIX;
+        spills.push({ label: el.dataset.spill, text: full });
+      });
+      if (spills.length) addAppendix(set, spills);
     });
+  }
+
+  function addAppendix(set, spills) {
+    const mkPage = () => {
+      const wrap = document.createElement('div');
+      wrap.className = 'pform-wrap pform-extra';
+      wrap.innerHTML = `<div class="pform-page px"><div class="px-head"><b>${esc(set.dataset.ftitle)}　附頁</b><span>${esc(set.dataset.dept)}　${esc(set.dataset.name)}</span></div><div class="px-body"></div></div>`;
+      set.appendChild(wrap);
+      return wrap;
+    };
+    const fits = w => { const p = w.firstElementChild; return p.scrollHeight <= p.clientHeight + 1; };
+    let wrap = mkPage();
+    spills.forEach(s => {
+      const block = document.createElement('div');
+      block.className = 'px-block';
+      block.innerHTML = `<h4>${esc(s.label)}</h4><div class="px-text">${esc(s.text)}</div>`;
+      let body = wrap.querySelector('.px-body');
+      body.appendChild(block);
+      if (fits(wrap)) return;
+      if (body.children.length > 1) {   // 這頁放不下，換下一張附頁
+        body.removeChild(block);
+        wrap = mkPage();
+        body = wrap.querySelector('.px-body');
+        body.appendChild(block);
+      }
+      const txt = block.querySelector('.px-text');   // 單一欄位本身就超過一頁：縮小字級（最小 8pt）
+      let size = 10.5 * 96 / 72;
+      while (!fits(wrap) && size > 8 * 96 / 72) { size -= 0.5; txt.style.fontSize = size + 'px'; }
+    });
+    // 雙面列印時每人要是偶數頁，否則下一個人的表單會印到這張的背面
+    if (set.querySelectorAll('.pform-wrap').length % 2 === 1) {
+      const filler = document.createElement('div');
+      filler.className = 'pform-wrap pform-filler';
+      filler.innerHTML = '<div class="pform-page"></div>';
+      set.appendChild(filler);
+    }
+  }
+
+  function showSpillNote(root) {
+    const el = document.getElementById('spillNote');
+    if (!el) return;
+    const n = root.querySelectorAll('.form-set:not([hidden]) .pform-extra').length;
+    el.hidden = !n;
+    el.textContent = n ? `有 ${n} 張附頁：部分欄位文字太長，全文印在附頁` : '';
   }
 
   // 螢幕比 A4 窄（手機、小視窗）時把表單等比縮小到整頁看得到；列印時 CSS 會還原成 100%
@@ -782,8 +878,13 @@
 
   function markLastSheet(root) {
     root.querySelectorAll('.form-set.last').forEach(x => x.classList.remove('last'));
+    root.querySelectorAll('.pform-wrap.final-wrap').forEach(x => x.classList.remove('final-wrap'));
     const vis = [...root.querySelectorAll('.form-set:not([hidden])')];
-    if (vis.length) vis[vis.length - 1].classList.add('last');
+    if (!vis.length) return;
+    const last = vis[vis.length - 1];
+    last.classList.add('last');
+    const wraps = [...last.querySelectorAll('.pform-wrap:not(.pform-filler)')];
+    if (wraps.length) wraps[wraps.length - 1].classList.add('final-wrap');   // 最後一頁後面不要再換頁
   }
 
   const PRINT_HINT = '每人 2 頁（正反面），請選 A4、雙面列印，縮放選「預設」或 100%。';
@@ -796,14 +897,22 @@
       <div class="print-tools no-print">
         <a class="btn" href="javascript:history.back()">← 返回</a>
         <button class="btn primary" data-act="print">列印 / 存成 PDF</button>
+        <span id="spillNote" class="badge amber" hidden></span>
         <span class="muted">${PRINT_HINT}只會印出你有權限看到的欄位。</span>
+        ${printOptsHtml()}
       </div>
-      <div class="pforms">${sheetsFor(f)}</div>`, { wide: true });
+      <div class="pforms"></div>`, { wide: true });
     const root = app.querySelector('.pforms');
-    scaleSheets(root);
-    await imagesReady(root);
-    fitSheets(root);
-    markLastSheet(root);
+    const draw = async () => {
+      root.innerHTML = sheetsFor(f);
+      scaleSheets(root);
+      await imagesReady(root);
+      fitSheets(root);
+      markLastSheet(root);
+      showSpillNote(root);
+    };
+    bindPrintOpts(draw);
+    await draw();
     app.querySelector('[data-act=print]').onclick = () => window.print();
   }
 
@@ -833,24 +942,34 @@
         <b>${esc(PRINT_GROUPS[kind] || '')}：列印全部</b>
         ${depts.length > 1 ? `<select id="pDept"><option value="">全部部門</option>${depts.map(x => `<option${x === dept ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>` : ''}
         <span id="pCount" class="badge gray"></span>
+        <span id="spillNote" class="badge amber" hidden></span>
         <button class="btn primary" data-act="print">列印 / 存成 PDF</button>
         <span class="muted block">${PRINT_HINT}${failed ? `另有 ${failed} 份沒有權限，已略過。` : ''}</span>
+        ${printOptsHtml()}
       </div>
-      <div class="pforms">${ok.map(sheetsFor).join('')}</div>`, { wide: true });
+      <div class="pforms"></div>`, { wide: true });
     const root = app.querySelector('.pforms');
     const sel = document.getElementById('pDept');
     const apply = () => {
       const v = sel ? sel.value : '';
       root.querySelectorAll('.form-set').forEach(s => { s.hidden = !!v && s.dataset.dept !== v; });
-      const n = root.querySelectorAll('.form-set:not([hidden])').length;
-      document.getElementById('pCount').textContent = `${n} 份・${n * 2} 頁`;
-      markLastSheet(root);
       fitSheets(root);
+      markLastSheet(root);
+      const sets = [...root.querySelectorAll('.form-set:not([hidden])')];
+      // 頁數：最後一份後面的補頁（雙面對齊用）不會印出，不算
+      const pages = sets.reduce((n, s, i) => n + s.querySelectorAll('.pform-wrap').length - (i === sets.length - 1 ? s.querySelectorAll('.pform-filler').length : 0), 0);
+      document.getElementById('pCount').textContent = `${sets.length} 份・${pages} 頁`;
+      showSpillNote(root);
+    };
+    const draw = async () => {
+      root.innerHTML = ok.map(f => sheetsFor(f)).join('');
+      scaleSheets(root);
+      await imagesReady(root);
+      apply();
     };
     if (sel) sel.onchange = apply;
-    scaleSheets(root);
-    await imagesReady(root);
-    apply();
+    bindPrintOpts(draw);
+    await draw();
     app.querySelector('[data-act=print]').onclick = () => window.print();
   }
 

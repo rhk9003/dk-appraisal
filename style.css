@@ -218,6 +218,16 @@ table.admin td.num { font-size: 18px; font-variant-numeric: tabular-nums; }
 .fx.f-sig.f-sm .fx-in small { font-size: 5.5pt; }
 .fx.overflow { outline: 1.5px dashed #c43d3d; outline-offset: -1px; }
 .form-set[hidden] { display: none; }
+.print-opts { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; flex-basis: 100%; padding: 8px 12px; background: var(--accent-soft); border-radius: 8px; font-size: 14px; }
+.pform-filler { display: none; }
+/* 附頁：放不下的長文字 */
+.pform-page.px { box-sizing: border-box; padding: 13mm 14mm 11mm; font-family: "DFKai-SB", "BiauKai", "Kaiti TC", "標楷體", "KaiTi", serif; }
+.px-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #000; padding-bottom: 2mm; font-size: 14pt; }
+.px-head b { letter-spacing: 2px; }
+.px-head span { font-size: 12pt; }
+.px-block { margin-top: 5mm; }
+.px-block h4 { margin: 0 0 1.5mm; font-size: 11.5pt; }
+.px-text { white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid #000; padding: 2.5mm 3mm; font-size: 10.5pt; line-height: 1.5; }
 .sig { font-size: 13px; }
 .sig small { display: block; font-size: 9px; font-family: "Segoe UI", sans-serif; }
 
@@ -267,6 +277,8 @@ table.admin td.num { font-size: 18px; font-variant-numeric: tabular-nums; }
   .pforms { overflow: visible; padding: 0; }
   .pform-wrap { width: 210mm !important; height: 296.5mm !important; margin: 0 !important; break-after: page; page-break-after: always; }
   .pform-page { transform: none !important; box-shadow: none; height: 296.5mm; }
-  .form-set.last .pform-wrap:last-child { break-after: auto; page-break-after: auto; }
+  .pform-wrap.final-wrap { break-after: auto; page-break-after: auto; }
+  .pform-filler { display: block; }
+  .form-set.last .pform-filler { display: none; }
   .fx.overflow { outline: none; }
 }

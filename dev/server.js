@@ -30,7 +30,7 @@ http.createServer((req, res) => {
     // dev only: /__as?id=HR&to=/print/T01/view  → logs in as a fake test account and opens that page (for headless print checks)
     const r = JSON.parse(gas.ctx.doPost({ postData: { contents: JSON.stringify({ action: 'login', id: url.searchParams.get('id') }) } }).getContent());
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    return res.end(`<script>sessionStorage.setItem('dk_token', ${JSON.stringify(r.token || '')});location.replace('/?api=http://localhost:${PORT}/exec#' + ${JSON.stringify(url.searchParams.get('to') || '/')});</script>`);
+    return res.end(`<script>sessionStorage.setItem('dk_token', ${JSON.stringify(r.token || '')});${url.searchParams.get('opts') ? `sessionStorage.setItem('dk_print_opts', ${JSON.stringify(url.searchParams.get('opts'))});` : ''}location.replace('/?api=http://localhost:${PORT}/exec#' + ${JSON.stringify(url.searchParams.get('to') || '/')});</script>`);
   }
   if (url.pathname === '/__config') {
     // e.g. /__config?key=需要登入碼&value=true
