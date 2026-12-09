@@ -712,7 +712,7 @@
       .map(m => (list.length > 1 ? `【${esc(m.rec.evaluatorName)}】` : '') + esc(m.rec.comment)).join('\n\n');
     const draftNote = rec => (rec && rec.status === 'draft' ? '<small class="draft">草稿</small>' : '');
 
-    let p1 = `<img class="sheet-bg" src="${L.img[0]}" alt="">`;
+    let p1 = `<img class="pform-bg" src="${L.img[0]}" alt="">`;
     p1 += fx(L.dept, text(ev.dept), 'f-info', [0.5, 1, 0.5, 1]);
     p1 += fx(L.name, text(ev.name), 'f-info', [0.5, 1, 0.5, 1]);
     p1 += fx(L.title, text(ev.title), 'f-info', [0.5, 1, 0.5, 1]);
@@ -736,7 +736,7 @@
     });
     cols.forEach(c => { if (c.rec) p1 += fx([c.x[0], L.total[0], c.x[1], L.total[1]], fmt(c.rec.total) + draftNote(c.rec), c.cls, [0.5, 0.5, 0.5, 0.5]); });
 
-    let p2 = `<img class="sheet-bg" src="${L.img[1]}" alt="">`;
+    let p2 = `<img class="pform-bg" src="${L.img[1]}" alt="">`;
     const boxInset = [7.5, 2.5, 2, 2.5];
     if (self) {
       p2 += fx(L.boxes.self, def.planFields.map(([k, label]) => `<b>${esc(label)}</b>\n${text(self[k])}`).join('\n\n'), 'f-para f-box', boxInset);
@@ -751,7 +751,7 @@
       p2 += fx([L.sign.evaluatee[0], sy[0], L.sign.evaluatee[1], sy[1]], `<b>${esc(ev.name)}</b><small>${esc(String(self.submittedAt).slice(0, 10))}<br>線上送出</small>`, 'f-sig', [1, 1, 1, 1]);
     }
     return `<section class="form-set" data-dept="${esc(ev.dept)}">
-      <div class="sheet-wrap"><div class="sheet">${p1}</div></div><div class="sheet-wrap"><div class="sheet">${p2}</div></div></section>`;
+      <div class="pform-wrap"><div class="pform-page">${p1}</div></div><div class="pform-wrap"><div class="pform-page">${p2}</div></div></section>`;
   }
 
   // 文字放不下就逐步縮小字級，直到塞進格子（最小字級寫在 CSS 的 --min，單位 pt）
@@ -776,7 +776,7 @@
     root.style.setProperty('--s', String(Math.min(1, root.clientWidth / a4)));
   }
   window.addEventListener('resize', () => {
-    const root = document.querySelector('.sheets');
+    const root = document.querySelector('.pforms');
     if (root) scaleSheets(root);
   });
 
@@ -798,8 +798,8 @@
         <button class="btn primary" data-act="print">列印 / 存成 PDF</button>
         <span class="muted">${PRINT_HINT}只會印出你有權限看到的欄位。</span>
       </div>
-      <div class="sheets">${sheetsFor(f)}</div>`, { wide: true });
-    const root = app.querySelector('.sheets');
+      <div class="pforms">${sheetsFor(f)}</div>`, { wide: true });
+    const root = app.querySelector('.pforms');
     scaleSheets(root);
     await imagesReady(root);
     fitSheets(root);
@@ -836,8 +836,8 @@
         <button class="btn primary" data-act="print">列印 / 存成 PDF</button>
         <span class="muted block">${PRINT_HINT}${failed ? `另有 ${failed} 份沒有權限，已略過。` : ''}</span>
       </div>
-      <div class="sheets">${ok.map(sheetsFor).join('')}</div>`, { wide: true });
-    const root = app.querySelector('.sheets');
+      <div class="pforms">${ok.map(sheetsFor).join('')}</div>`, { wide: true });
+    const root = app.querySelector('.pforms');
     const sel = document.getElementById('pDept');
     const apply = () => {
       const v = sel ? sel.value : '';
