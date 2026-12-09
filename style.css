@@ -188,10 +188,11 @@ table.admin td.num { font-size: 18px; font-variant-numeric: tabular-nums; }
 
 /* print view */
 .print-tools { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
-.sheets { overflow-x: auto; padding-bottom: 8px; }
+.sheets { --s: 1; overflow-x: auto; padding-bottom: 8px; }
+.sheet-wrap { width: calc(210mm * var(--s)); height: calc(297mm * var(--s)); margin: 0 auto 24px; }
 .sheet {
-  position: relative; width: 210mm; height: 297mm; margin: 0 auto 24px; background: #fff; overflow: hidden;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, .12); color: #000;
+  position: relative; width: 210mm; height: 297mm; background: #fff; overflow: hidden;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, .12); color: #000; transform: scale(var(--s)); transform-origin: 0 0;
 }
 .sheet-bg { position: absolute; left: 0; top: 0; width: 210mm; height: 297mm; display: block; user-select: none; pointer-events: none; }
 .fx {
@@ -264,7 +265,8 @@ table.admin td.num { font-size: 18px; font-variant-numeric: tabular-nums; }
   .no-print, .topbar, .actionbar, #toast { display: none !important; }
   main, main.wide { max-width: none; padding: 0; margin: 0; }
   .sheets { overflow: visible; padding: 0; }
-  .sheet { margin: 0; box-shadow: none; height: 296.5mm; break-after: page; page-break-after: always; }
-  .form-set.last .sheet:last-child { break-after: auto; page-break-after: auto; }
+  .sheet-wrap { width: 210mm !important; height: 296.5mm !important; margin: 0 !important; break-after: page; page-break-after: always; }
+  .sheet { transform: none !important; box-shadow: none; height: 296.5mm; }
+  .form-set.last .sheet-wrap:last-child { break-after: auto; page-break-after: auto; }
   .fx.overflow { outline: none; }
 }

@@ -751,7 +751,7 @@
       p2 += fx([L.sign.evaluatee[0], sy[0], L.sign.evaluatee[1], sy[1]], `<b>${esc(ev.name)}</b><small>${esc(String(self.submittedAt).slice(0, 10))}<br>線上送出</small>`, 'f-sig', [1, 1, 1, 1]);
     }
     return `<section class="form-set" data-dept="${esc(ev.dept)}">
-      <div class="sheet">${p1}</div><div class="sheet">${p2}</div></section>`;
+      <div class="sheet-wrap"><div class="sheet">${p1}</div></div><div class="sheet-wrap"><div class="sheet">${p2}</div></div></section>`;
   }
 
   // 文字放不下就逐步縮小字級，直到塞進格子（最小字級寫在 CSS 的 --min，單位 pt）
@@ -769,6 +769,16 @@
       if (inner.offsetHeight > el.clientHeight + 0.5) el.classList.add('overflow');
     });
   }
+
+  // 螢幕比 A4 窄（手機、小視窗）時把表單等比縮小到整頁看得到；列印時 CSS 會還原成 100%
+  function scaleSheets(root) {
+    const a4 = 210 * 96 / 25.4;
+    root.style.setProperty('--s', String(Math.min(1, root.clientWidth / a4)));
+  }
+  window.addEventListener('resize', () => {
+    const root = document.querySelector('.sheets');
+    if (root) scaleSheets(root);
+  });
 
   function markLastSheet(root) {
     root.querySelectorAll('.form-set.last').forEach(x => x.classList.remove('last'));
@@ -790,6 +800,7 @@
       </div>
       <div class="sheets">${sheetsFor(f)}</div>`, { wide: true });
     const root = app.querySelector('.sheets');
+    scaleSheets(root);
     await imagesReady(root);
     fitSheets(root);
     markLastSheet(root);
@@ -837,6 +848,7 @@
       fitSheets(root);
     };
     if (sel) sel.onchange = apply;
+    scaleSheets(root);
     await imagesReady(root);
     apply();
     app.querySelector('[data-act=print]').onclick = () => window.print();
