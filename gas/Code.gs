@@ -135,29 +135,23 @@ var API = {
   },
 
   getForm: function (req) {
-    var s = session_(req), db = s.db, me = s.me;
-    var p = evaluatee_(db, req.evaluateeId);
-    var kind = req.kind;
-    var canViewAll = me.admin || p.final === me.id;
-    if (kind === 'view') {
-      if (!canViewAll && p.id !== me.id) fail_('沒有權限查看這份評核');
-    } else if (!canFill_(p, kind, me)) {
-      fail_('沒有權限填寫這份評核');
-    }
-    var recs = db.records.filter(function (r) { return r.evaluateeId === p.id; });
-    var mine = kind === 'view' ? null : findRecord_(db, p.id, kind, me.id);
-    var context = recs.filter(function (r) {
-      if (r === mine || r.status !== 'submitted') return false;
-      if (canViewAll) return true;
-      if (kind === 'view') return r.kind === 'self';           // 受評人看自己
-      return kind !== 'self' && r.kind === 'self';             // 初評、互評看得到自評
-    });
+    var s = session_(req);
+    return formFor_(s.db, s.me, req.evaluateeId, req.kind);
+  },
+
+  // 批次列印：一次取多份評核，沒有權限的那份回傳 error，不影響其他份
+  getForms: function (req) {
+    var s = session_(req);
+    var items = Array.isArray(req.items) ? req.items.slice(0, 100) : [];
     return {
-      evaluatee: evaluateeOut_(db, p),
-      kind: kind,
-      mine: publicRecord_(mine),
-      context: context.map(publicRecord_),
-      open: kind === 'view' ? false : stageOpen_(db.config, kind)
+      forms: items.map(function (it) {
+        try {
+          return formFor_(s.db, s.me, it && it.evaluateeId, it && it.kind);
+        } catch (err) {
+          if (!(err && err.app)) throw err;
+          return { evaluateeId: it && it.evaluateeId, kind: it && it.kind, error: err.message };
+        }
+      })
     };
   },
 
@@ -467,6 +461,31 @@ function evaluatee_(db, id) {
   var p = db.byId[normId_(id)];
   if (!p || p.form === 'none') fail_('找不到這位受評人');
   return p;
+}
+
+function formFor_(db, me, evaluateeId, kind) {
+  var p = evaluatee_(db, evaluateeId);
+  var canViewAll = me.admin || p.final === me.id;
+  if (kind === 'view') {
+    if (!canViewAll && p.id !== me.id) fail_('沒有權限查看這份評核');
+  } else if (!canFill_(p, kind, me)) {
+    fail_('沒有權限填寫這份評核');
+  }
+  var recs = db.records.filter(function (r) { return r.evaluateeId === p.id; });
+  var mine = kind === 'view' ? null : findRecord_(db, p.id, kind, me.id);
+  var context = recs.filter(function (r) {
+    if (r === mine || r.status !== 'submitted') return false;
+    if (canViewAll) return true;
+    if (kind === 'view') return r.kind === 'self';           // 受評人看自己
+    return kind !== 'self' && r.kind === 'self';             // 初評、互評看得到自評
+  });
+  return {
+    evaluatee: evaluateeOut_(db, p),
+    kind: kind,
+    mine: publicRecord_(mine),
+    context: context.map(publicRecord_),
+    open: kind === 'view' ? false : stageOpen_(db.config, kind)
+  };
 }
 
 function canFill_(p, kind, me) {

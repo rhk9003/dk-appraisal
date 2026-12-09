@@ -188,39 +188,35 @@ table.admin td.num { font-size: 18px; font-variant-numeric: tabular-nums; }
 
 /* print view */
 .print-tools { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
-.paper { display: flex; flex-direction: column; gap: 24px; align-items: center; }
-.page {
-  background: #fff; width: 210mm; min-height: 297mm; padding: 12mm 12mm 10mm; box-shadow: 0 2px 12px rgba(0, 0, 0, .1);
-  font-family: "DFKai-SB", "BiauKai", "Kaiti TC", "Noto Serif TC", "PMingLiU", serif; color: #000; display: flex; flex-direction: column;
+.sheets { overflow-x: auto; padding-bottom: 8px; }
+.sheet {
+  position: relative; width: 210mm; height: 297mm; margin: 0 auto 24px; background: #fff; overflow: hidden;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, .12); color: #000;
 }
-.p-head { display: flex; align-items: center; margin-bottom: 6px; }
-.p-logo { font-family: Georgia, serif; font-weight: 700; font-size: 26px; line-height: .9; letter-spacing: -1px; width: 90px; }
-.p-logo small { display: block; font-size: 10px; letter-spacing: 0; }
-.p-head h1 { flex: 1; text-align: center; font-size: 22px; letter-spacing: 4px; margin: 0 90px 0 0; font-weight: 400; }
-.p-table th, .p-table td { border: 1px solid #000; padding: 4px 6px; font-size: 12.5px; vertical-align: middle; }
-.p-table { border: 2px solid #000; }
-.p-table th { font-weight: 700; text-align: center; }
-.p-table .tenure { font-size: 12px; }
-.p-info th { white-space: nowrap; width: 1%; padding: 6px 8px; }
-.p-info td { white-space: nowrap; }
-.p-info td.tenure { white-space: normal; }
-.cb { font-family: "Segoe UI Symbol", sans-serif; margin: 0 2px 0 8px; }
-.p-scores { margin-top: -2px; }
-.p-scores .band th { background: #d9d9d9; }
-.p-item { width: 31%; }
-.p-item b { display: block; }
-.p-item small { font-size: 11px; display: block; }
-.p-crit { width: 15%; font-size: 11.5px; }
-.p-num { text-align: center; width: 7%; font-family: "Segoe UI", sans-serif; font-size: 13px; }
-.p-num small { display: block; font-size: 9px; }
-.p-ex { font-size: 11px; white-space: pre-wrap; font-family: "Microsoft JhengHei", sans-serif; }
-.p-foot { margin-top: auto; padding-top: 6px; font-size: 10px; font-family: "Segoe UI", sans-serif; color: #333; }
-.p-boxes { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; border: 2px solid #000; flex: 1; min-height: 190mm; }
-.p-boxes > div { border: 1px solid #000; padding: 6px 8px; overflow: hidden; }
-.p-boxes h3 { font-size: 13px; margin: 0 0 6px; }
-.p-boxes .pre { font-size: 12px; font-family: "Microsoft JhengHei", sans-serif; }
-.p-sign { margin-top: 8px; }
-.p-sign td { height: 26mm; vertical-align: middle; text-align: center; }
+.sheet-bg { position: absolute; left: 0; top: 0; width: 210mm; height: 297mm; display: block; user-select: none; pointer-events: none; }
+.fx {
+  position: absolute; display: flex; align-items: center; justify-content: center; text-align: center; overflow: hidden;
+  font-family: "DFKai-SB", "BiauKai", "Kaiti TC", "標楷體", "KaiTi", serif; font-size: 12pt; line-height: 1.25; --min: 7;
+}
+.fx-in { max-width: 100%; overflow-wrap: anywhere; }
+.fx.f-info { font-size: 13pt; --min: 8; }
+.fx.f-right { justify-content: flex-end; }
+.fx.f-left { justify-content: flex-start; }
+.fx.f-tight { letter-spacing: -0.04em; font-size: 11.5pt; }
+.fx.f-num { font-family: "Times New Roman", Times, serif; font-weight: 700; font-size: 15pt; --min: 8; }
+.fx.f-num.f-sm { font-size: 12pt; }
+.fx.f-num small.draft { display: block; font-family: "Microsoft JhengHei", sans-serif; font-size: 7pt; font-weight: 400; }
+.fx.f-check { font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols2", sans-serif; font-size: 13pt; line-height: 1; }
+.fx.f-para { align-items: flex-start; justify-content: flex-start; text-align: left; font-size: 10pt; line-height: 1.3; --min: 6; }
+.fx.f-para .fx-in { white-space: pre-wrap; width: 100%; }
+.fx.f-box { font-size: 11.5pt; line-height: 1.45; --min: 6.5; }
+.fx.f-sig { flex-direction: column; font-size: 12pt; --min: 7; }
+.fx.f-sig .fx-in b { display: block; font-weight: 400; }
+.fx.f-sig .fx-in small { display: block; font-family: "Microsoft JhengHei", sans-serif; font-size: 7pt; color: #333; margin-top: 1mm; line-height: 1.2; }
+.fx.f-sig.f-sm { font-size: 10pt; }
+.fx.f-sig.f-sm .fx-in small { font-size: 5.5pt; }
+.fx.overflow { outline: 1.5px dashed #c43d3d; outline-offset: -1px; }
+.form-set[hidden] { display: none; }
 .sig { font-size: 13px; }
 .sig small { display: block; font-size: 9px; font-family: "Segoe UI", sans-serif; }
 
@@ -260,15 +256,15 @@ table.admin td.num { font-size: 18px; font-variant-numeric: tabular-nums; }
   .actionbar { padding: 10px; }
   .actionbar .btns { width: 100%; }
   .actionbar .btns .btn { flex: 1; padding: 9px 8px; }
-  .paper { align-items: flex-start; overflow-x: auto; }
 }
 
 @media print {
   @page { size: A4; margin: 0; }
-  body { background: #fff; }
+  html, body { background: #fff; }
   .no-print, .topbar, .actionbar, #toast { display: none !important; }
   main, main.wide { max-width: none; padding: 0; margin: 0; }
-  .paper { gap: 0; display: block; }
-  .page { box-shadow: none; width: 210mm; height: 297mm; min-height: 0; page-break-after: always; break-after: page; overflow: hidden; }
-  .page:last-child { page-break-after: auto; break-after: auto; }
+  .sheets { overflow: visible; padding: 0; }
+  .sheet { margin: 0; box-shadow: none; height: 296.5mm; break-after: page; page-break-after: always; }
+  .form-set.last .sheet:last-child { break-after: auto; page-break-after: auto; }
+  .fx.overflow { outline: none; }
 }

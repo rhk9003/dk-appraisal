@@ -64,22 +64,10 @@
   }
 
   function seniority(from, to) {
-    const P = s => { const [y, m, d] = String(s).split('-').map(Number); return Date.UTC(y, m - 1, d); };
-    if (!from || !to) return '';
-    const s = P(from), e = P(to);
-    if (isNaN(s) || isNaN(e) || e < s) return '';
-    const dim = (y, m) => new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
-    const add = (t, n) => {
-      const d = new Date(t), m = d.getUTCMonth() + n;
-      const y = d.getUTCFullYear() + Math.floor(m / 12), mm = ((m % 12) + 12) % 12;
-      return Date.UTC(y, mm, Math.min(d.getUTCDate(), dim(y, mm)));
-    };
-    const sd = new Date(s), ed = new Date(e);
-    let months = (ed.getUTCFullYear() - sd.getUTCFullYear()) * 12 + ed.getUTCMonth() - sd.getUTCMonth();
-    if (add(s, months) > e) months--;
-    const days = Math.round((e - add(s, months)) / 86400000);
-    return `${Math.floor(months / 12)} 年 ${months % 12} 個月 ${days} 天`;
+    const p = seniorityParts(from, to);
+    return p ? `${p.y} 年 ${p.m} 個月 ${p.d} 天` : '';
   }
+
 
   function today() {
     const d = new Date();
@@ -155,6 +143,7 @@
     window.scrollTo(0, 0);
     if (parts[0] === 'form' && parts[1] && parts[2]) return renderForm(parts[1], parts[2]);
     if (parts[0] === 'print' && parts[1] && parts[2]) return renderPrint(parts[1], parts[2]);
+    if (parts[0] === 'printall' && parts[1]) return renderPrintAll(parts[1], parts[2] || '');
     if (parts[0] === 'admin') return renderAdmin();
     return renderHome();
   }
@@ -230,7 +219,8 @@
       const list = d.tasks.filter(t => t.kind === kind);
       if (!list.length) return;
       const done = list.filter(t => t.status === 'submitted').length;
-      body += `<section class="group"><h2>${title} <small>${done} / ${list.length} 已送出</small></h2>
+      const printAll = kind !== 'self' ? `<a class="btn small no-print" href="#/printall/${kind}">全部列印（${list.length} 份）</a>` : '';
+      body += `<section class="group"><h2>${title} <small>${done} / ${list.length} 已送出</small> ${printAll}</h2>
         <div class="tasks">${list.map(taskCard).join('')}</div></section>`;
     });
     if (!body) body = '<p class="card empty">目前沒有需要你填寫的評核。</p>';
@@ -641,82 +631,219 @@
 
   /* ───────────── print ───────────── */
 
+  // 座標單位 mm，量自官方 Word 表單「115年第四季總公司空白評核表」。底圖 forms/*.png 是同一份表單轉成的 300dpi 圖。
+  // 矩形一律 [左, 上, 右, 下]。
+  const SHEET = {
+    staff: {
+      img: ['forms/staff-1.png', 'forms/staff-2.png'],
+      dept: [27.7, 21.3, 60.2, 34.6], name: [72.8, 21.3, 110.3, 34.6], title: [127.8, 21.3, 202.9, 34.6],
+      hire: [27.7, 34.6, 60.2, 48.0], hireParts: null,
+      years: [73.2, 37.2, 79.0, 45.2], months: [83.1, 37.2, 88.3, 45.2], days: [101.2, 37.2, 105.1, 45.2],
+      tenureX: [130.6, 164.3],
+      cols: { self: [92.2, 110.3], middle: [[110.3, 129.0]], final: [129.0, 147.4] },
+      ex: [147.4, 202.9],
+      rows: [70.1, 92.4, 114.6, 136.9, 159.2, 181.5, 203.8, 226.1, 248.4, 270.4], total: [270.4, 280.7],
+      boxes: { self: [7.7, 21.3, 105.3, 147.6], suggestion: [105.3, 21.3, 202.9, 147.6], middle: [7.7, 147.6, 105.3, 245.2], final: [105.3, 147.6, 202.9, 245.2] },
+      signY: [251.3, 275.0], sign: { approve: [7.7, 56.5], final: [56.5, 105.3], middle: [[105.3, 154.1]], evaluatee: [154.1, 202.9] }
+    },
+    manager: {
+      img: ['forms/manager-1.png', 'forms/manager-2.png'],
+      dept: [27.7, 21.3, 59.5, 34.6], name: [72.7, 21.3, 102.0, 34.6], title: [127.8, 21.3, 202.8, 34.6],
+      hire: null, hireParts: { y: [28.0, 37.2, 38.7, 45.2], m: [40.1, 37.2, 47.1, 45.2], d: [48.5, 37.2, 59.3, 45.2] },
+      years: [73.0, 37.2, 77.9, 45.2], months: [81.4, 37.2, 85.7, 45.2], days: [92.1, 37.2, 97.5, 45.2],
+      tenureX: [130.6, 166.7],
+      cols: { self: [87.0, 102.0], middle: [[102.0, 110.8], [110.8, 119.5], [119.5, 128.3], [128.3, 137.0]], final: [137.0, 152.0] },
+      ex: [152.0, 202.8],
+      rows: [70.1, 89.6, 109.2, 128.7, 148.2, 167.8, 187.2, 206.8, 226.4, 245.8, 265.2], total: [265.2, 275.5],
+      boxes: { self: [7.7, 21.3, 102.0, 142.7], suggestion: [102.0, 21.3, 202.8, 142.7], middle: [7.7, 142.7, 102.0, 240.0], final: [102.0, 142.7, 202.8, 240.0] },
+      signY: [246.1, 267.5], sign: { approve: [7.7, 56.1], final: [56.1, 102.0], middle: [[102.0, 114.2], [114.2, 126.4], [126.4, 139.1], [139.1, 152.0]], evaluatee: [152.0, 202.8] }
+    }
+  };
+  const TENURE_Y = [36.6, 42.1];   // 擔任現職日勾選框兩列的上緣；框約 3.7mm 見方
+
+  // 一個填寫欄位：r 是 [左, 上, 右, 下]，inset 是內縮，cls 控制字型與對齊；文字太長會自動縮小（見 fitSheets）
+  function fx(r, html, cls, inset) {
+    if (!r || html === '' || html === null || html === undefined) return '';
+    const [l, t, rr, b] = inset ? [r[0] + inset[3], r[1] + inset[0], r[2] - inset[1], r[3] - inset[2]] : r;
+    return `<div class="fx ${cls || ''}" style="left:${l}mm;top:${t}mm;width:${(rr - l).toFixed(2)}mm;height:${(b - t).toFixed(2)}mm"><div class="fx-in">${html}</div></div>`;
+  }
+
+  function seniorityParts(from, to) {
+    const P = s => { const [y, m, d] = String(s).split('-').map(Number); return Date.UTC(y, m - 1, d); };
+    if (!from || !to) return null;
+    const s = P(from), e = P(to);
+    if (isNaN(s) || isNaN(e) || e < s) return null;
+    const dim = (y, m) => new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    const add = (t, n) => {
+      const d = new Date(t), m = d.getUTCMonth() + n;
+      const y = d.getUTCFullYear() + Math.floor(m / 12), mm = ((m % 12) + 12) % 12;
+      return Date.UTC(y, mm, Math.min(d.getUTCDate(), dim(y, mm)));
+    };
+    const sd = new Date(s), ed = new Date(e);
+    let months = (ed.getUTCFullYear() - sd.getUTCFullYear()) * 12 + ed.getUTCMonth() - sd.getUTCMonth();
+    if (add(s, months) > e) months--;
+    return { y: Math.floor(months / 12), m: months % 12, d: Math.round((e - add(s, months)) / 86400000) };
+  }
+
+  // 一份評核 → 兩張 A4（正反面）
+  function sheetsFor(f) {
+    const d = state.data, ev = f.evaluatee, def = d.forms[ev.form], L = SHEET[ev.form];
+    const all = f.context.concat(f.mine ? [f.mine] : []);
+    const find = (k, id) => all.find(r => r.kind === k && (!id || r.evaluatorId === id));
+    const self = find('self', ev.id);
+    const middle = ev.form === 'staff'
+      ? [{ who: ev.initial, rec: ev.initial && ev.initial.id ? find('initial', ev.initial.id) : null }]
+      : L.cols.middle.map((_, i) => ({ who: ev.peers[i], rec: ev.peers[i] ? find('peer', ev.peers[i].id) : null }));
+    const fin = { who: ev.final, rec: find('final', ev.final && ev.final.id) };
+    const cols = [{ x: L.cols.self, rec: self, cls: 'f-num' }]
+      .concat(middle.map((m, i) => ({ x: L.cols.middle[i], rec: m.rec, cls: ev.form === 'staff' ? 'f-num' : 'f-num f-sm' })))
+      .concat([{ x: L.cols.final, rec: fin.rec, cls: 'f-num' }]);
+
+    const hireDate = ev.hireDate || (self && self.hireDate) || '';
+    const sen = seniorityParts(hireDate, d.config.tenureBase || today());
+    const tenure = self ? self.tenure : '';
+    const ti = d.tenureOptions.indexOf(tenure);   // 一年以上、半年至一年、三個月至半年、未滿三個月 → 左上、左下、右上、右下
+    const sig = (rec, who) => {
+      if (rec && rec.status === 'submitted') return `<b>${esc(rec.evaluatorName)}</b><small>${esc(String(rec.submittedAt).slice(0, 10))}<br>線上送出</small>`;
+      return '';
+    };
+    const text = s => esc(s || '');
+    const comments = list => list.filter(m => m.rec && m.rec.comment)
+      .map(m => (list.length > 1 ? `【${esc(m.rec.evaluatorName)}】` : '') + esc(m.rec.comment)).join('\n\n');
+    const draftNote = rec => (rec && rec.status === 'draft' ? '<small class="draft">草稿</small>' : '');
+
+    let p1 = `<img class="sheet-bg" src="${L.img[0]}" alt="">`;
+    p1 += fx(L.dept, text(ev.dept), 'f-info', [0.5, 1, 0.5, 1]);
+    p1 += fx(L.name, text(ev.name), 'f-info', [0.5, 1, 0.5, 1]);
+    p1 += fx(L.title, text(ev.title), 'f-info', [0.5, 1, 0.5, 1]);
+    if (hireDate) {
+      const [y, m, dd] = hireDate.split('-');
+      if (L.hireParts) {
+        p1 += fx(L.hireParts.y, y, 'f-info f-right') + fx(L.hireParts.m, m, 'f-info') + fx(L.hireParts.d, dd, 'f-info f-left');
+      } else {
+        p1 += fx(L.hire, `${y}/${m}/${dd}`, 'f-info', [0.5, 1, 0.5, 1]);
+      }
+    }
+    if (sen) p1 += fx(L.years, sen.y, 'f-info f-right') + fx(L.months, sen.m, 'f-info') + fx(L.days, sen.d, 'f-info f-tight');
+    if (ti >= 0) {
+      const x = L.tenureX[Math.floor(ti / 2)], y = TENURE_Y[ti % 2];
+      p1 += fx([x - 0.6, y - 1.2, x + 4.4, y + 3.8], '✔', 'f-check');
+    }
+    def.items.forEach((it, i) => {
+      const y0 = L.rows[i], y1 = L.rows[i + 1];
+      cols.forEach(c => { if (c.rec) p1 += fx([c.x[0], y0, c.x[1], y1], fmt(c.rec.scores[it.key]), c.cls, [1, 0.5, 1, 0.5]); });
+      if (self) p1 += fx([L.ex[0], y0, L.ex[1], y1], text(self.examples[it.key]), 'f-para', [1, 1.2, 1, 1.2]);
+    });
+    cols.forEach(c => { if (c.rec) p1 += fx([c.x[0], L.total[0], c.x[1], L.total[1]], fmt(c.rec.total) + draftNote(c.rec), c.cls, [0.5, 0.5, 0.5, 0.5]); });
+
+    let p2 = `<img class="sheet-bg" src="${L.img[1]}" alt="">`;
+    const boxInset = [7.5, 2.5, 2, 2.5];
+    if (self) {
+      p2 += fx(L.boxes.self, def.planFields.map(([k, label]) => `<b>${esc(label)}</b>\n${text(self[k])}`).join('\n\n'), 'f-para f-box', boxInset);
+      p2 += fx(L.boxes.suggestion, text(self.suggestion), 'f-para f-box', boxInset);
+    }
+    p2 += fx(L.boxes.middle, comments(middle), 'f-para f-box', boxInset);
+    p2 += fx(L.boxes.final, comments([fin]), 'f-para f-box', boxInset);
+    const sy = L.signY;
+    p2 += fx([L.sign.final[0], sy[0], L.sign.final[1], sy[1]], sig(fin.rec, fin.who), 'f-sig', [1, 1, 1, 1]);
+    middle.forEach((m, i) => { p2 += fx([L.sign.middle[i][0], sy[0], L.sign.middle[i][1], sy[1]], sig(m.rec, m.who), ev.form === 'staff' ? 'f-sig' : 'f-sig f-sm', [1, 0.5, 1, 0.5]); });
+    if (self && self.status === 'submitted') {
+      p2 += fx([L.sign.evaluatee[0], sy[0], L.sign.evaluatee[1], sy[1]], `<b>${esc(ev.name)}</b><small>${esc(String(self.submittedAt).slice(0, 10))}<br>線上送出</small>`, 'f-sig', [1, 1, 1, 1]);
+    }
+    return `<section class="form-set" data-dept="${esc(ev.dept)}">
+      <div class="sheet">${p1}</div><div class="sheet">${p2}</div></section>`;
+  }
+
+  // 文字放不下就逐步縮小字級，直到塞進格子（最小字級寫在 CSS 的 --min，單位 pt）
+  function fitSheets(root) {
+    root.querySelectorAll('.form-set:not([hidden]) .fx').forEach(el => {
+      const inner = el.firstElementChild;
+      if (!inner || !inner.textContent.trim()) return;
+      const cs = getComputedStyle(el);
+      let size = parseFloat(cs.fontSize);
+      const min = (parseFloat(cs.getPropertyValue('--min')) || 7) * 96 / 72;
+      while ((inner.offsetHeight > el.clientHeight + 0.5 || inner.scrollWidth > el.clientWidth + 0.5) && size > min) {
+        size -= 0.5;
+        el.style.fontSize = size + 'px';
+      }
+      if (inner.offsetHeight > el.clientHeight + 0.5) el.classList.add('overflow');
+    });
+  }
+
+  function markLastSheet(root) {
+    root.querySelectorAll('.form-set.last').forEach(x => x.classList.remove('last'));
+    const vis = [...root.querySelectorAll('.form-set:not([hidden])')];
+    if (vis.length) vis[vis.length - 1].classList.add('last');
+  }
+
+  const PRINT_HINT = '每人 2 頁（正反面），請選 A4、雙面列印，縮放選「預設」或 100%。';
+
   async function renderPrint(evaluateeId, kind) {
     loading();
     let f;
     try { f = await api('getForm', { evaluateeId, kind }); } catch (e) { return renderError(e); }
-    const d = state.data, ev = f.evaluatee, def = d.forms[ev.form];
-    const all = f.context.concat(f.mine ? [f.mine] : []);
-    const find = (k, id) => all.find(r => r.kind === k && (!id || r.evaluatorId === id));
-    const self = find('self', ev.id);
-    const cols = [{ label: '自評', w: '20%', rec: self }];
-    if (def.key === 'staff') cols.push({ label: '初評', w: '40%', rec: ev.initial && find('initial', ev.initial.id), who: ev.initial });
-    else for (let i = 0; i < def.peerSlots; i++) {
-      const p = ev.peers[i];
-      cols.push({ label: '互評', w: '10%', rec: p && find('peer', p.id), who: p, peer: true });
-    }
-    cols.push({ label: '複評', w: '40%', rec: find('final', ev.final.id), who: ev.final });
-    const cell = (rec, key) => (rec ? fmt(key === 'total' ? rec.total : rec.scores[key]) : '');
-    const draftMark = rec => (rec && rec.status === 'draft' ? '<small>(草稿)</small>' : '');
-    const hireDate = ev.hireDate || (self && self.hireDate) || '';
-    const tenure = (self && self.tenure) || '';
-    const box = (on, label) => `<span class="cb">${on ? '☑' : '☐'}</span>${label}`;
-    const peersHead = def.key === 'manager';
-
-    const sign = (rec, who) => rec && rec.status === 'submitted'
-      ? `<div class="sig">${esc(rec.evaluatorName)}<small>${esc(rec.submittedAt)} 線上送出</small></div>`
-      : `<div class="sig muted">${esc(who && who.name ? who.name : '')}</div>`;
-    const comments = (k) => all.filter(r => r.kind === k && r.comment)
-      .map(r => (k === 'peer' ? `【${esc(r.evaluatorName)}】` : '') + esc(r.comment)).join('\n\n');
-
     shell(`
       <div class="print-tools no-print">
         <a class="btn" href="javascript:history.back()">← 返回</a>
         <button class="btn primary" data-act="print">列印 / 存成 PDF</button>
-        <span class="muted">只會印出你有權限看到的欄位</span>
+        <span class="muted">${PRINT_HINT}只會印出你有權限看到的欄位。</span>
       </div>
-      <div class="paper">
-        <div class="page">
-          <div class="p-head"><div class="p-logo">DK<small>DR.KAO</small></div><h1>${esc(def.title)}</h1></div>
-          <table class="p-table p-info">
-            <tr><th>部門名稱</th><td>${esc(ev.dept)}</td><th>姓名</th><td>${esc(ev.name)}</td><th>職稱</th><td colspan="2">${esc(ev.title)}</td></tr>
-            <tr><th>到職日</th><td>${esc(hireDate.replace(/-/g, ' / '))}</td><th>年資</th><td>${esc(seniority(hireDate, d.config.tenureBase || today()))}</td>
-              <th>擔任<br>現職日</th><td colspan="2" class="tenure">${d.tenureOptions.map(o => box(tenure === o, o)).join(' ')}</td></tr>
-          </table>
-          <table class="p-table p-scores">
-            <tr class="band"><th colspan="${4 + cols.length}">評核內容</th></tr>
-            <tr class="band"><th rowspan="${peersHead ? 1 : 1}">評核項目（比重）</th><th>評分內容</th>
-              <th>自評</th>${peersHead ? `<th colspan="${def.peerSlots}">互評</th>` : '<th>初評</th>'}<th>複評</th><th>實例說明（必填）</th></tr>
-            <tr class="band"><th>分數配比</th><th></th>${cols.map(c => `<th>${c.w}</th>`).join('')}<th></th></tr>
-            ${def.items.map(it => `<tr>
-              <td class="p-item"><b>【${esc(it.name)}】<u>${it.max} 分</u></b><small>${esc(it.desc)}</small></td>
-              <td class="p-crit">${esc(it.criteria)}</td>
-              ${cols.map(c => `<td class="p-num">${cell(c.rec, it.key)}</td>`).join('')}
-              <td class="p-ex">${esc(self ? self.examples[it.key] : '')}</td></tr>`).join('')}
-            <tr class="band"><th colspan="2">評分小計（滿分 100 分）</th>${cols.map(c => `<th class="p-num">${cell(c.rec, 'total')}${draftMark(c.rec)}</th>`).join('')}<th></th></tr>
-          </table>
-          <p class="p-foot">表單編號：DKH015(A4 雙面)_2022.11　・　線上考核系統列印 ${esc(today())}</p>
-        </div>
-        <div class="page">
-          <div class="p-head"><div class="p-logo">DK<small>DR.KAO</small></div><h1>${esc(def.title)}</h1></div>
-          <div class="p-boxes">
-            <div><h3>自評：（未來半年的 ${def.planFields.map(x => x[1]).join(' ')}）</h3>
-              <p class="pre">${self ? def.planFields.map(([k, l]) => esc(l) + '\n' + esc(self[k])).join('\n\n') : ''}</p></div>
-            <div><h3>對公司的建議：</h3><p class="pre">${esc(self ? self.suggestion : '')}</p></div>
-            <div><h3>${def.key === 'staff' ? '初評評語' : '互評建議'}：</h3><p class="pre">${comments(def.key === 'staff' ? 'initial' : 'peer')}</p></div>
-            <div><h3>複評評語：</h3><p class="pre">${comments('final')}</p></div>
-          </div>
-          <table class="p-table p-sign">
-            <tr><th>核　准（董事長）</th><th>複　評</th>
-              <th colspan="${def.key === 'staff' ? 1 : def.peerSlots}">${def.key === 'staff' ? '初　評（直屬主管）' : '互　評（各部門主管）'}</th><th>受評人</th></tr>
-            <tr><td></td><td>${sign(find('final', ev.final.id), ev.final)}</td>
-              ${cols.filter(c => c.label === '初評' || c.peer).map(c => `<td>${sign(c.rec, c.who)}</td>`).join('')}
-              <td>${self && self.status === 'submitted' ? `<div class="sig">${esc(ev.name)}<small>${esc(self.submittedAt)} 線上送出</small></div>` : ''}</td></tr>
-          </table>
-          <p class="p-foot">表單編號：DKH015(A4 雙面)_2022.11</p>
-        </div>
-      </div>`, { wide: true });
+      <div class="sheets">${sheetsFor(f)}</div>`, { wide: true });
+    const root = app.querySelector('.sheets');
+    await imagesReady(root);
+    fitSheets(root);
+    markLastSheet(root);
     app.querySelector('[data-act=print]').onclick = () => window.print();
+  }
+
+  const PRINT_GROUPS = { initial: '待我初評', peer: '待我互評', final: '待我複評', view: '全部受評人' };
+
+  async function renderPrintAll(kind, dept) {
+    loading();
+    const d = state.data;
+    let items;
+    try {
+      if (kind === 'view') {
+        if (!d.me.admin) throw new Error('只有管理員可以列印全部受評人');
+        items = (await api('admin')).rows.map(r => ({ evaluateeId: r.id, kind: 'view' }));
+      } else {
+        items = d.tasks.filter(t => t.kind === kind).map(t => ({ evaluateeId: t.evaluateeId, kind }));
+      }
+    } catch (e) { return renderError(e); }
+    if (!items.length) return renderError(new Error('沒有可以列印的評核'));
+    let forms;
+    try { forms = (await api('getForms', { items })).forms; } catch (e) { return renderError(e); }
+    const ok = forms.filter(f => !f.error);
+    const failed = forms.length - ok.length;
+    const depts = [...new Set(ok.map(f => f.evaluatee.dept))];
+    shell(`
+      <div class="print-tools no-print">
+        <a class="btn" href="#/">← 返回</a>
+        <b>${esc(PRINT_GROUPS[kind] || '')}：列印全部</b>
+        ${depts.length > 1 ? `<select id="pDept"><option value="">全部部門</option>${depts.map(x => `<option${x === dept ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>` : ''}
+        <span id="pCount" class="badge gray"></span>
+        <button class="btn primary" data-act="print">列印 / 存成 PDF</button>
+        <span class="muted block">${PRINT_HINT}${failed ? `另有 ${failed} 份沒有權限，已略過。` : ''}</span>
+      </div>
+      <div class="sheets">${ok.map(sheetsFor).join('')}</div>`, { wide: true });
+    const root = app.querySelector('.sheets');
+    const sel = document.getElementById('pDept');
+    const apply = () => {
+      const v = sel ? sel.value : '';
+      root.querySelectorAll('.form-set').forEach(s => { s.hidden = !!v && s.dataset.dept !== v; });
+      const n = root.querySelectorAll('.form-set:not([hidden])').length;
+      document.getElementById('pCount').textContent = `${n} 份・${n * 2} 頁`;
+      markLastSheet(root);
+      fitSheets(root);
+    };
+    if (sel) sel.onchange = apply;
+    await imagesReady(root);
+    apply();
+    app.querySelector('[data-act=print]').onclick = () => window.print();
+  }
+
+  function imagesReady(root) {
+    return Promise.all([...root.querySelectorAll('img')].map(img => (img.complete ? null : new Promise(r => { img.onload = img.onerror = r; }))));
   }
 
   /* ───────────── admin ───────────── */
@@ -748,6 +875,7 @@
           <select id="fDept"><option value="">全部部門</option>${depts.map(x => `<option>${esc(x)}</option>`).join('')}</select>
           <select id="fStatus"><option value="">全部狀態</option><option value="todo">未完成</option><option value="done">已完成</option></select>
           <button class="btn" data-act="csv">下載 CSV</button>
+          <button class="btn" data-act="printall">列印（目前部門）</button>
           <button class="btn" data-act="reload">重新整理</button>
         </div>
       </section>
@@ -770,6 +898,9 @@
     document.getElementById('fDept').onchange = filter;
     document.getElementById('fStatus').onchange = filter;
     app.querySelector('[data-act=reload]').onclick = renderAdmin;
+    app.querySelector('[data-act=printall]').onclick = () => {
+      location.hash = '#/printall/view/' + encodeURIComponent(document.getElementById('fDept').value);
+    };
     app.querySelector('[data-act=csv]').onclick = () => {
       const s = x => (x && x.status === 'submitted' ? x.total : x && x.status === 'draft' ? '草稿' : '');
       const lines = [['員工編號', '姓名', '部門', '職稱', '表單', '自評', '初評', '互評平均', '互評進度', '複評', '加權總分', '狀態']]

@@ -150,4 +150,14 @@ f = call({ action: 'getForm', token: tokHR, evaluateeId: 'T12', kind: 'view' });
 ok(f.context.length === 4 && f.mine === null, 'admin view sees all 4 submitted');
 ok(gas.ss.getSheetByName('紀錄')._data.length > 10, 'log written');
 
+// ── batch print ──
+let batch = call({ action: 'getForms', token: tok10, items: [{ evaluateeId: 'T01', kind: 'initial' }, { evaluateeId: 'T03', kind: 'initial' }, { evaluateeId: 'NOPE', kind: 'initial' }] });
+ok(batch.ok && batch.forms.length === 3, 'getForms returns one entry per item');
+ok(!batch.forms[0].error && batch.forms[0].evaluatee.id === 'T01', 'own staff form returned');
+ok(batch.forms[0].context.every(r => r.kind === 'self'), 'initial evaluator only sees self in batch');
+ok(batch.forms[1].error && batch.forms[2].error, 'no permission / unknown id -> per-item error');
+batch = call({ action: 'getForms', token: tokHR, items: ['T01', 'T02', 'T03', 'T10', 'T11', 'T12'].map(id => ({ evaluateeId: id, kind: 'view' })) });
+ok(batch.forms.every(f => !f.error), 'admin can batch view everyone');
+expectError(call({ action: 'getForms', items: [] }), '登入');
+
 console.log(`all ${passed} checks passed`);
