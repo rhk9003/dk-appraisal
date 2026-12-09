@@ -815,7 +815,17 @@
           inner.textContent = full.slice(0, mid).trimEnd() + SPILL_SUFFIX;
           if (over()) hi = mid - 1; else lo = mid;
         }
-        inner.textContent = full.slice(0, lo).trimEnd() + SPILL_SUFFIX;
+        // 條列式的文字（1. 2. 3. 每條一行）盡量整條保留、放不下的整條移到附頁，不要從句子中間截斷；
+        // 整條保留會少放超過一半時才改回逐字截斷
+        let placed = false;
+        const lines = full.split('\n');
+        for (let k = lines.length - 1; k >= 1; k--) {
+          const head = lines.slice(0, k).join('\n').trimEnd();
+          if (head.length < lo * 0.5) break;
+          inner.textContent = head + '\n' + SPILL_SUFFIX;
+          if (!over()) { placed = true; break; }
+        }
+        if (!placed) inner.textContent = full.slice(0, lo).trimEnd() + SPILL_SUFFIX;
         spills.push({ label: el.dataset.spill, text: full });
       });
       if (spills.length) addAppendix(set, spills);
